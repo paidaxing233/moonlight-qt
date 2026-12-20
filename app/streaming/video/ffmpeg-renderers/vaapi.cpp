@@ -765,15 +765,18 @@ void VAAPIRenderer::notifyOverlayUpdated(Overlay::OverlayType type)
 
         SDL_Rect overlayRect;
 
-        if (type == Overlay::OverlayStatusUpdate) {
-            // Bottom Left
-            overlayRect.x = 0;
-            overlayRect.y = -newSurface->h;
-        }
-        else if (type == Overlay::OverlayDebug) {
-            // Top left
-            overlayRect.x = 0;
-            overlayRect.y = 0;
+        if (type == Overlay::OverlayStatusUpdate || type == Overlay::OverlayDebug) {
+            int windowWidth;
+            SDL_GetWindowSize(m_Window, &windowWidth, nullptr);
+            if (type == Overlay::OverlayStatusUpdate) {
+                // Top right
+                overlayRect.x = (windowWidth > newSurface->w + 12) ? (windowWidth - newSurface->w - 12) : 0;
+            }
+            else {
+                // Top center
+                overlayRect.x = (windowWidth > newSurface->w) ? (windowWidth - newSurface->w) / 2 : 0;
+            }
+            overlayRect.y = 12;
         }
 
         overlayRect.w = newSurface->w;

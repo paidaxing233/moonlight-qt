@@ -215,10 +215,12 @@ void SLVideoDecoder::notifyOverlayUpdated(Overlay::OverlayType type)
     SDL_ConvertPixels(newSurface->w, newSurface->h, newSurface->format->format, newSurface->pixels, newSurface->pitch,
                       SDL_PIXELFORMAT_ARGB8888, pixels, pitch);
 
-    // Position the status overlay at the bottom left corner
+    // Position the status overlay at the top right
     float flWidth = (float)newSurface->w / m_ViewportWidth;
     float flHeight = (float)newSurface->h / m_ViewportHeight;
-    SLVideo_SetOverlayDisplayArea(m_Overlay, 0.0f, 1.0f - flHeight, flWidth, flHeight);
+    float flMarginX = 12.0f / m_ViewportWidth;
+    float flMarginY = 12.0f / m_ViewportHeight;
+    SLVideo_SetOverlayDisplayArea(m_Overlay, 1.0f - flWidth - flMarginX, flMarginY, flWidth, flHeight);
 
     // We're done with the surface now
     SDL_FreeSurface(newSurface);

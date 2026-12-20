@@ -735,6 +735,20 @@ void ComputerManager::stopPollingAsync()
     }
 }
 
+void ComputerManager::refresh()
+{
+    if (m_PollingRef == 0) {
+        return;
+    }
+
+    // Restart polling from scratch. This re-runs mDNS discovery and makes
+    // every polling thread fetch its host state and app list again right away.
+    // Refresh stays owned by ComputerManager rather than by a QML page, so
+    // navigating to another page (such as Settings) does not cancel it.
+    stopPollingAsync();
+    startPolling();
+}
+
 void ComputerManager::addNewHostManually(QString address)
 {
     QUrl url = QUrl::fromUserInput("moonlight://" + address);

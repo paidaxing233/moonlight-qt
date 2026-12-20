@@ -349,6 +349,26 @@ ApplicationWindow {
             }
 
             NavigableToolButton {
+                id: refreshButton
+
+                visible: stackView.currentItem instanceof PcView ||
+                         stackView.currentItem instanceof AppView
+
+                iconSource: "qrc:/res/refresh.svg"
+
+                ToolTip.delay: 1000
+                ToolTip.timeout: 3000
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("刷新")
+
+                onClicked: ComputerManager.refresh()
+
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+            }
+
+            NavigableToolButton {
                 property string browserUrl: ""
 
                 id: updateButton

@@ -240,16 +240,18 @@ void SdlRenderer::renderOverlay(Overlay::OverlayType type)
             }
 
             if (type == Overlay::OverlayStatusUpdate) {
-                // Bottom Left
+                // Top right
                 SDL_Rect viewportRect;
                 SDL_RenderGetViewport(m_Renderer, &viewportRect);
-                m_OverlayRects[type].x = 0;
-                m_OverlayRects[type].y = viewportRect.h - newSurface->h;
+                m_OverlayRects[type].x = (viewportRect.w > newSurface->w + 12) ? (viewportRect.w - newSurface->w - 12) : 0;
+                m_OverlayRects[type].y = 12;
             }
             else if (type == Overlay::OverlayDebug) {
-                // Top left
-                m_OverlayRects[type].x = 0;
-                m_OverlayRects[type].y = 0;
+                // Top center
+                SDL_Rect viewportRect;
+                SDL_RenderGetViewport(m_Renderer, &viewportRect);
+                m_OverlayRects[type].x = (viewportRect.w > newSurface->w) ? (viewportRect.w - newSurface->w) / 2 : 0;
+                m_OverlayRects[type].y = 12;
             }
 
             m_OverlayRects[type].w = newSurface->w;

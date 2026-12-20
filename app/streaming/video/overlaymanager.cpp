@@ -1,35 +1,31 @@
 #include "overlaymanager.h"
-#include "path.h"
+#include "settings/streamingpreferences.h"
 
+#include <QColor>
+#include <QFont>
+#include <QFontMetrics>
+#include <QGuiApplication>
+#include <QImage>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPen>
 #include <QString>
+#include <QStringList>
 
 #include <string.h>
 
 using namespace Overlay;
 
 OverlayManager::OverlayManager() :
-    m_Renderer(nullptr),
-    m_FontData(Path::readDataFile("ModeSeven.ttf"))
+    m_Renderer(nullptr)
 {
     memset(m_Overlays, 0, sizeof(m_Overlays));
 
-    m_Overlays[OverlayType::OverlayDebug].color = {0xD0, 0xD0, 0x00, 0xFF};
-    m_Overlays[OverlayType::OverlayDebug].fontSize = 20;
+    m_Overlays[OverlayType::OverlayDebug].color = {0xFF, 0xFF, 0xFF, 0xFF};
+    m_Overlays[OverlayType::OverlayDebug].fontSize = 18;
 
-    m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xCC, 0x00, 0x00, 0xFF};
-    m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = 36;
-
-    // While TTF will usually not be initialized here, it is valid for that not to
-    // be the case, since Session destruction is deferred and could overlap with
-    // the lifetime of a new Session object.
-    //SDL_assert(TTF_WasInit() == 0);
-
-    if (TTF_Init() != 0) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "TTF_Init() failed: %s",
-                    TTF_GetError());
-        return;
-    }
+    m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xFF, 0xFF, 0xFF, 0xFF};
+    m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = 18;
 }
 
 OverlayManager::~OverlayManager()
@@ -38,18 +34,7 @@ OverlayManager::~OverlayManager()
         if (m_Overlays[i].surface != nullptr) {
             SDL_FreeSurface(m_Overlays[i].surface);
         }
-        if (m_Overlays[i].font != nullptr) {
-            TTF_CloseFont(m_Overlays[i].font);
-        }
     }
-
-    TTF_Quit();
-
-    // For similar reasons to the comment in the constructor, this will usually,
-    // but not always, deinitialize TTF. In the cases where Session objects overlap
-    // in lifetime, there may be an additional reference on TTF for the new Session
-    // that means it will not be cleaned up here.
-    //SDL_assert(TTF_WasInit() == 0);
 }
 
 bool OverlayManager::isOverlayEnabled(OverlayType type)
@@ -129,40 +114,25 @@ void OverlayManager::notifyOverlayUpdated(OverlayType type)
         return;
     }
 
-    // Construct the required font to render the overlay
-    if (m_Overlays[type].font == nullptr) {
-        if (m_FontData.isEmpty()) {
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                         "SDL overlay font failed to load");
-            return;
-        }
+    SDL_Surface* newSurface = nullptr;
+    if (m_Overlays[type].enabled) {
+        StreamingPreferences* prefs = StreamingPreferences::get();
+        int fontSize = qBound(10, prefs->networkInfoFontSize, 32);
+        int backgroundColorAlpha = qBound(0, prefs->networkInfoBackgroundOpacity, 100) * 255 / 100;
 
-        // m_FontData must stay around until the font is closed
-        m_Overlays[type].font = TTF_OpenFontRW(SDL_RWFromConstMem(m_FontData.constData(), m_FontData.size()),
-                                               1,
-                                               m_Overlays[type].fontSize);
-        if (m_Overlays[type].font == nullptr) {
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                        "TTF_OpenFont() failed: %s",
-                        TTF_GetError());
-
-            // Can't proceed without a font
-            return;
-        }
+        newSurface = RenderTextOutlinedWrapped(m_Overlays[type].text,
+                                               fontSize,
+                                               m_Overlays[type].color,
+                                               {0, 0, 0, 255},
+                                               2,
+                                               1024,
+                                               backgroundColorAlpha);
     }
 
     // Exchange the old surface with the new one
     SDL_Surface* oldSurface = (SDL_Surface*)SDL_AtomicSetPtr(
         (void**)&m_Overlays[type].surface,
-        m_Overlays[type].enabled ?
-            // The _Wrapped variant is required for line breaks to work
-            RenderTextOutlinedWrapped(m_Overlays[type].font,
-                                      m_Overlays[type].text,
-                                      m_Overlays[type].color,
-                                      {0, 0, 0, 255},
-                                      4,
-                                      1024)
-            : nullptr);
+        newSurface);
 
     // Notify the renderer
     m_Renderer->notifyOverlayUpdated(type);
@@ -171,48 +141,102 @@ void OverlayManager::notifyOverlayUpdated(OverlayType type)
     if (oldSurface != nullptr) {
         SDL_FreeSurface(oldSurface);
     }
+
 }
 
-SDL_Surface* OverlayManager::RenderTextOutlinedWrapped(TTF_Font* font, const char* text, SDL_Color textColor, SDL_Color outlineColor, int outlineWidth, int wrapWidth) {
+SDL_Surface* OverlayManager::RenderTextOutlinedWrapped(const char* text, int fontSize, SDL_Color textColor, SDL_Color outlineColor, int outlineWidth, int wrapWidth, int backgroundColorAlpha) {
     if (text == nullptr || text[0] == '\0') {
         return nullptr;
     }
 
-    int oldOutline = TTF_GetFontOutline(font);
-    TTF_SetFontOutline(font, outlineWidth);
+    // Use the application's UI font so that overlays share its look and can
+    // render non-Latin text such as the localized network warning.
+    QFont font = QGuiApplication::font();
+    font.setPixelSize(fontSize);
+    font.setBold(true);
 
-    // Verify that the string won't require wrapping (which could cause the outline and the text
-    // to diverge due to different wrapping positions).
-    //
-    // FIXME: We do this rather than just disabling wrapping entirely (wrapWidth = 0) because we
-    // need further testing to ensure that all renderers can handle non-NPOT overlay textures.
-    for (const QString& line : QString(text).split('\n')) {
-        int extent, count;
-        if (TTF_MeasureUTF8(font, line.toUtf8(), wrapWidth, &extent, &count) == 0 && count < line.size()) {
-            // If it requires wrapping, render it without the outline
-            TTF_SetFontOutline(font, oldOutline);
-            return TTF_RenderUTF8_Blended_Wrapped(font, text, textColor, wrapWidth);
+    QFontMetrics metrics(font);
+    QStringList lines;
+    for (const QString& paragraph : QString::fromUtf8(text).split(QLatin1Char('\n'))) {
+        if (paragraph.isEmpty()) {
+            lines.append(QString());
+            continue;
+        }
+
+        int start = 0;
+        while (start < paragraph.size()) {
+            int length = paragraph.size() - start;
+            while (length > 1 && metrics.horizontalAdvance(paragraph.mid(start, length)) > wrapWidth) {
+                length--;
+            }
+
+            if (start + length < paragraph.size()) {
+                // Prefer breaking at a word boundary for space-separated text
+                int lastSpace = paragraph.lastIndexOf(QLatin1Char(' '), start + length - 1);
+                if (lastSpace >= start) {
+                    length = lastSpace - start + 1;
+                }
+            }
+
+            lines.append(paragraph.mid(start, length));
+            start += length;
         }
     }
 
-    // Draw text twice, but outline is a bit bigger
-    auto outlineSurface = TTF_RenderUTF8_Blended_Wrapped(font, text, outlineColor, wrapWidth);
-    TTF_SetFontOutline(font, 0);
-    auto textSurface = TTF_RenderUTF8_Blended_Wrapped(font, text, textColor, wrapWidth);
-    TTF_SetFontOutline(font, oldOutline);
+    const int lineHeight = metrics.lineSpacing();
+    int textWidth = 0;
+    for (const QString& line : lines) {
+        textWidth = qMax(textWidth, metrics.horizontalAdvance(line));
+    }
 
-    if (outlineSurface == nullptr || textSurface == nullptr) {
-        SDL_FreeSurface(outlineSurface);
-        SDL_FreeSurface(textSurface);
+    // Small white text on a rounded, semi-transparent black background
+    const int horizontalPadding = 10;
+    const int verticalPadding = 5;
+    const int edge = outlineWidth + horizontalPadding;
+    const int verticalEdge = outlineWidth + verticalPadding;
+
+    QImage image(textWidth + edge * 2,
+                 lineHeight * lines.size() + verticalEdge * 2,
+                 QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull()) {
+        return nullptr;
+    }
+    image.fill(Qt::transparent);
+
+    QPainterPath path;
+    int baseline = verticalEdge + metrics.ascent();
+    for (const QString& line : lines) {
+        path.addText(QPointF(edge, baseline), font, line);
+        baseline += lineHeight;
+    }
+
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(0, 0, 0, backgroundColorAlpha));
+    painter.drawRoundedRect(QRectF(0, 0, image.width(), image.height()), 8, 8);
+
+    // Outline the text so it remains readable over bright video content
+    QPen outlinePen(QColor(outlineColor.r, outlineColor.g, outlineColor.b, outlineColor.a));
+    outlinePen.setWidthF(outlineWidth * 2.0);
+    outlinePen.setJoinStyle(Qt::RoundJoin);
+    outlinePen.setCapStyle(Qt::RoundCap);
+    painter.strokePath(path, outlinePen);
+
+    painter.fillPath(path, QColor(textColor.r, textColor.g, textColor.b, textColor.a));
+    painter.end();
+
+    QImage argbImage = image.convertToFormat(QImage::Format_ARGB32);
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, argbImage.width(), argbImage.height(), 32, SDL_PIXELFORMAT_ARGB8888);
+    if (surface == nullptr) {
         return nullptr;
     }
 
-    // Merge the texts
-    SDL_Rect dst = { outlineWidth, outlineWidth, textSurface->w, textSurface->h };
-    SDL_BlitSurface(textSurface, nullptr, outlineSurface, &dst);
-
-    SDL_FreeSurface(textSurface);
-    return outlineSurface;
+    for (int y = 0; y < argbImage.height(); y++) {
+        memcpy((uint8_t*)surface->pixels + y * surface->pitch,
+               argbImage.constScanLine(y),
+               argbImage.width() * 4);
+    }
+    return surface;
 }
-
-

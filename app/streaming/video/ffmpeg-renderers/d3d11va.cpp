@@ -1187,14 +1187,14 @@ bool D3D11VARenderer::createOverlayVertexBuffer(Overlay::OverlayType type, int w
     SDL_FRect renderRect = {};
 
     if (type == Overlay::OverlayStatusUpdate) {
-        // Bottom Left
-        renderRect.x = 0;
-        renderRect.y = 0;
+        // Top right
+        renderRect.x = (m_DisplayWidth > width + 12) ? (m_DisplayWidth - width - 12) : 0;
+        renderRect.y = m_DisplayHeight - height - 12;
     }
     else if (type == Overlay::OverlayDebug) {
-        // Top left
-        renderRect.x = 0;
-        renderRect.y = m_DisplayHeight - height;
+        // Top center
+        renderRect.x = (m_DisplayWidth > width) ? (m_DisplayWidth - width) / 2 : 0;
+        renderRect.y = m_DisplayHeight - height - 12;
     }
 
     renderRect.w = width;

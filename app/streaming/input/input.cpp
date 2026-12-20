@@ -20,11 +20,14 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_FakeMouseCaptureActive(false),
       m_KeyboardCaptureActive(false),
       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
-      m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
+      m_MouseCursorCapturedVisibilityState(SDL_ENABLE),
       m_LongPressTimer(0),
       m_StreamWidth(streamWidth),
       m_StreamHeight(streamHeight),
-      m_AbsoluteMouseMode(prefs.absoluteMouseMode),
+      m_AbsoluteMouseMode(true),
+      m_LocalCursorMode(true),
+      m_PreLocalCursorAbsoluteMouseMode(prefs.absoluteMouseMode),
+      m_PreLocalCursorVisibilityState(SDL_DISABLE),
       m_AbsoluteTouchMode(prefs.absoluteTouchMode),
       m_DisabledTouchFeedback(false),
       m_LeftButtonReleaseTimer(0),
@@ -295,6 +298,11 @@ bool SdlInputHandler::isCaptureActive()
 
     // Some platforms don't support SDL_SetRelativeMouseMode
     return m_FakeMouseCaptureActive;
+}
+
+bool SdlInputHandler::isAbsoluteMouseMode() const
+{
+    return m_AbsoluteMouseMode;
 }
 
 void SdlInputHandler::updateKeyboardGrabState()
