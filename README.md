@@ -1,5 +1,7 @@
 # Moonlight PC
 
+> **个人修改版**：本仓库是 paidaxing233 的 Moonlight Qt 个人修改版。修改内容见 [FORK_CHANGES.md](FORK_CHANGES.md)，Windows 构建见 [Releases](https://github.com/paidaxing233/moonlight-qt/releases)。
+
 [Moonlight PC](https://moonlight-stream.org) is an open source PC client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
 
 Moonlight also has mobile versions for [Android](https://github.com/moonlight-stream/moonlight-android) and [iOS](https://github.com/moonlight-stream/moonlight-ios).
