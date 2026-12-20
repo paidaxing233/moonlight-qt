@@ -438,14 +438,14 @@ void VDPAURenderer::notifyOverlayUpdated(Overlay::OverlayType type)
         VdpRect overlayRect;
 
         if (type == Overlay::OverlayStatusUpdate) {
-            // Bottom Left
-            overlayRect.x0 = 0;
-            overlayRect.y0 = m_DisplayHeight - newSurface->h;
+            // Top right
+            overlayRect.x0 = ((int)m_DisplayWidth > newSurface->w + 12) ? ((int)m_DisplayWidth - newSurface->w - 12) : 0;
+            overlayRect.y0 = 12;
         }
         else if (type == Overlay::OverlayDebug) {
-            // Top left
-            overlayRect.x0 = 0;
-            overlayRect.y0 = 0;
+            // Top center
+            overlayRect.x0 = ((int)m_DisplayWidth > newSurface->w) ? ((int)m_DisplayWidth - newSurface->w) / 2 : 0;
+            overlayRect.y0 = 12;
         }
 
         overlayRect.x1 = overlayRect.x0 + newSurface->w;

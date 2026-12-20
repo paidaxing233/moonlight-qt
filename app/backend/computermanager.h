@@ -228,6 +228,8 @@ public:
 
     Q_INVOKABLE void stopPollingAsync();
 
+    Q_INVOKABLE void refresh();
+
     Q_INVOKABLE void addNewHostManually(QString address);
 
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());

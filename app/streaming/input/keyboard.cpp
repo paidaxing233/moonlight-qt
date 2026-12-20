@@ -80,6 +80,10 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         // Toggle mouse mode
         m_AbsoluteMouseMode = !m_AbsoluteMouseMode;
 
+        // The user explicitly changed the mouse mode, so local cursor mode
+        // is no longer active.
+        m_LocalCursorMode = false;
+
         // Recapture input
         setCaptureActive(true);
         break;
@@ -185,6 +189,37 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
     }
 }
 
+void SdlInputHandler::toggleLocalCursorMode()
+{
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                "Detected local cursor toggle combo");
+
+    // Uncapture input
+    setCaptureActive(false);
+
+    if (!m_LocalCursorMode) {
+        // Save the current mouse configuration so it can be restored when
+        // local cursor mode is disabled again.
+        m_PreLocalCursorAbsoluteMouseMode = m_AbsoluteMouseMode;
+        m_PreLocalCursorVisibilityState = m_MouseCursorCapturedVisibilityState;
+        m_LocalCursorMode = true;
+
+        // Absolute mouse mode makes the host cursor follow the local cursor.
+        // Keep the local cursor visible so its movement is rendered locally
+        // without waiting for the stream to catch up.
+        m_AbsoluteMouseMode = true;
+        m_MouseCursorCapturedVisibilityState = SDL_ENABLE;
+    }
+    else {
+        m_LocalCursorMode = false;
+        m_AbsoluteMouseMode = m_PreLocalCursorAbsoluteMouseMode;
+        m_MouseCursorCapturedVisibilityState = m_PreLocalCursorVisibilityState;
+    }
+
+    // Recapture input to apply the new mode and synchronize the host cursor
+    setCaptureActive(true);
+}
+
 void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
 {
     short keyCode;
@@ -195,6 +230,17 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
     if (event->repeat) {
         // Ignore repeat key down events
         SDL_assert(event->state == SDL_PRESSED);
+        return;
+    }
+
+    // Ctrl+Alt+Enter toggles local cursor mode. Unlike the other special
+    // combos, this one does not require the Shift modifier.
+    if ((event->state == SDL_PRESSED) &&
+            (event->keysym.mod & KMOD_CTRL) &&
+            (event->keysym.mod & KMOD_ALT) &&
+            !(event->keysym.mod & KMOD_SHIFT) &&
+            (event->keysym.sym == SDLK_RETURN || event->keysym.sym == SDLK_KP_ENTER)) {
+        toggleLocalCursorMode();
         return;
     }
 

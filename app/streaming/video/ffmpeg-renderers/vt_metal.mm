@@ -533,14 +533,14 @@ public:
             if (overlayTexture) {
                 SDL_FRect renderRect = {};
                 if (i == Overlay::OverlayStatusUpdate) {
-                    // Bottom Left
-                    renderRect.x = 0;
-                    renderRect.y = 0;
+                    // Top right
+                    renderRect.x = (m_LastDrawableWidth > (int)overlayTexture.width + 12) ? (m_LastDrawableWidth - (int)overlayTexture.width - 12) : 0;
+                    renderRect.y = m_LastDrawableHeight - (int)overlayTexture.height - 12;
                 }
                 else if (i == Overlay::OverlayDebug) {
-                    // Top left
-                    renderRect.x = 0;
-                    renderRect.y = m_LastDrawableHeight - overlayTexture.height;
+                    // Top center
+                    renderRect.x = (m_LastDrawableWidth > (int)overlayTexture.width) ? (m_LastDrawableWidth - (int)overlayTexture.width) / 2 : 0;
+                    renderRect.y = m_LastDrawableHeight - (int)overlayTexture.height - 12;
                 }
 
                 renderRect.w = overlayTexture.width;

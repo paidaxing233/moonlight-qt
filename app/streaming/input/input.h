@@ -147,6 +147,8 @@ public:
 
     bool isSystemKeyCaptureActive();
 
+    bool isAbsoluteMouseMode() const;
+
     void setCaptureActive(bool active);
 
     bool isMouseInVideoRegion(int mouseX, int mouseY, int windowWidth = -1, int windowHeight = -1);
@@ -190,6 +192,8 @@ private:
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
 
     void performSpecialKeyCombo(KeyCombo combo);
+
+    void toggleLocalCursorMode();
 
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
@@ -243,6 +247,9 @@ private:
     int m_StreamWidth;
     int m_StreamHeight;
     bool m_AbsoluteMouseMode;
+    bool m_LocalCursorMode;
+    bool m_PreLocalCursorAbsoluteMouseMode;
+    int m_PreLocalCursorVisibilityState;
     bool m_AbsoluteTouchMode;
     bool m_DisabledTouchFeedback;
 

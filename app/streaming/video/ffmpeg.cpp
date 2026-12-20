@@ -513,9 +513,13 @@ bool FFmpegVideoDecoder::completeInitialization(const AVCodec* decoder, enum AVP
     // Always request low delay decoding
     m_VideoDecoderCtx->flags |= AV_CODEC_FLAG_LOW_DELAY;
 
-    // Allow display of corrupt frames and frames missing references
-    m_VideoDecoderCtx->flags |= AV_CODEC_FLAG_OUTPUT_CORRUPT;
-    m_VideoDecoderCtx->flags2 |= AV_CODEC_FLAG2_SHOW_ALL;
+    // Optionally display corrupt frames and frames with missing references.
+    // By default, drop them like Android's MediaCodec instead of displaying
+    // them while waiting for a recovery frame.
+    if (StreamingPreferences::get()->showCorruptFrames) {
+        m_VideoDecoderCtx->flags |= AV_CODEC_FLAG_OUTPUT_CORRUPT;
+        m_VideoDecoderCtx->flags2 |= AV_CODEC_FLAG2_SHOW_ALL;
+    }
 
     // Report decoding errors to allow us to request a key frame
     //
@@ -802,14 +806,9 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
     dst.renderedFps     = (double)dst.renderedFrames / timeDiffSecs;
 }
 
-void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, int length)
+const char* FFmpegVideoDecoder::getVideoCodecString()
 {
-    int offset = 0;
     const char* codecString;
-    int ret;
-
-    // Start with an empty string
-    output[offset] = 0;
 
     switch (m_VideoFormat)
     {
@@ -878,6 +877,18 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         codecString = "UNKNOWN";
         break;
     }
+
+    return codecString;
+}
+
+void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, int length)
+{
+    int offset = 0;
+    const char* codecString = getVideoCodecString();
+    int ret;
+
+    // Start with an empty string
+    output[offset] = 0;
 
     if (stats.receivedFps > 0) {
         if (m_VideoDecoderCtx != nullptr) {
@@ -973,6 +984,44 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         }
 
         offset += ret;
+    }
+}
+
+void FFmpegVideoDecoder::stringifyOverlayVideoStats(VIDEO_STATS& stats, char* output, int length)
+{
+    int ret;
+
+    output[0] = 0;
+    if (m_VideoDecoderCtx == nullptr || stats.receivedFps <= 0 || stats.totalFrames == 0) {
+        return;
+    }
+
+    char latencyString[32];
+    if (stats.lastRtt != 0) {
+        snprintf(latencyString, sizeof(latencyString), "%u ms", stats.lastRtt);
+    }
+    else {
+        snprintf(latencyString, sizeof(latencyString), "N/A");
+    }
+
+    double avgDecodeMs = stats.decodedFrames != 0
+            ? (double)(stats.totalDecodeTimeUs / 1000.0) / stats.decodedFrames : 0.0;
+    double lossRate = (double)stats.networkDroppedFrames / stats.totalFrames * 100.0;
+
+    // Compact single-line summary for the top-center network info bar
+    ret = snprintf(output, length,
+                   "带宽：%.2f Mbps   %dx%d %s   延迟/解码：%s / %.2f ms   丢包率：%.2f%%   FPS：%.2f",
+                   m_BwTracker.GetAverageMbps(),
+                   m_VideoDecoderCtx->width,
+                   m_VideoDecoderCtx->height,
+                   getVideoCodecString(),
+                   latencyString,
+                   avgDecodeMs,
+                   lossRate,
+                   stats.totalFps);
+    if (ret < 0 || ret >= length) {
+        SDL_assert(false);
+        output[0] = 0;
     }
 }
 
@@ -2147,9 +2196,9 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
             addVideoStats(m_LastWndVideoStats, lastTwoWndStats);
             addVideoStats(m_ActiveWndVideoStats, lastTwoWndStats);
 
-            stringifyVideoStats(lastTwoWndStats,
-                                Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
-                                Session::get()->getOverlayManager().getOverlayMaxTextLength());
+            stringifyOverlayVideoStats(lastTwoWndStats,
+                                       Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
+                                       Session::get()->getOverlayManager().getOverlayMaxTextLength());
             Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug);
         }
 
@@ -2250,4 +2299,3 @@ void FFmpegVideoDecoder::renderFrameOnMainThread()
 {
     m_Pacer->renderOnMainThread();
 }
-

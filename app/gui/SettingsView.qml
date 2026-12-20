@@ -288,6 +288,10 @@ Flickable {
                                                                                                               StreamingPreferences.enableYUV444);
                                     slider.value = StreamingPreferences.bitrateKbps
                                 }
+
+                                // Persist resolution changes immediately so they
+                                // survive even if the app exits while settings are open.
+                                StreamingPreferences.save()
                             }
 
                             lastIndexValue = currentIndex
@@ -456,6 +460,9 @@ Flickable {
                                                                                                               StreamingPreferences.enableYUV444);
                                     slider.value = StreamingPreferences.bitrateKbps
                                 }
+
+                                // Persist frame rate changes together with resolution
+                                StreamingPreferences.save()
                             }
 
                             lastIndexValue = currentIndex
@@ -1809,6 +1816,70 @@ Flickable {
                     ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
                                   qsTr("You can toggle it at any time while streaming using Ctrl+Alt+Shift+S or Select+L1+R1+X.") + "\n\n" +
                                   qsTr("The performance overlay is not supported on Steam Link or Raspberry Pi.")
+                }
+
+                Column {
+                    width: parent.width
+                    spacing: 5
+                    visible: showPerformanceOverlay.checked
+
+                    Label {
+                        width: parent.width
+                        text: qsTr("网络信息字体大小：%1").arg(networkInfoFontSizeSlider.value)
+                        font.pointSize: 11
+                        wrapMode: Text.Wrap
+                    }
+
+                    Slider {
+                        id: networkInfoFontSizeSlider
+                        width: parent.width
+                        from: 10
+                        to: 32
+                        stepSize: 1
+                        snapMode: "SnapAlways"
+                        value: StreamingPreferences.networkInfoFontSize
+
+                        onValueChanged: {
+                            StreamingPreferences.networkInfoFontSize = value
+                        }
+                    }
+
+                    Label {
+                        width: parent.width
+                        text: qsTr("网络信息背景不透明度：%1%").arg(networkInfoBackgroundOpacitySlider.value)
+                        font.pointSize: 11
+                        wrapMode: Text.Wrap
+                    }
+
+                    Slider {
+                        id: networkInfoBackgroundOpacitySlider
+                        width: parent.width
+                        from: 0
+                        to: 100
+                        stepSize: 5
+                        snapMode: "SnapAlways"
+                        value: StreamingPreferences.networkInfoBackgroundOpacity
+
+                        onValueChanged: {
+                            StreamingPreferences.networkInfoBackgroundOpacity = value
+                        }
+                    }
+                }
+
+                CheckBox {
+                    id: showCorruptFrames
+                    width: parent.width
+                    text: qsTr("显示丢包后的损坏帧（实验性）")
+                    font.pointSize: 12
+                    checked: StreamingPreferences.showCorruptFrames
+                    onCheckedChanged: {
+                        StreamingPreferences.showCorruptFrames = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("勾选后，丢包后可能会显示损坏或缺少参考帧的画面；关闭后会等待恢复帧，画面不再发糊，但可能短暂停顿。更改在下一次串流生效。")
                 }
             }
         }
